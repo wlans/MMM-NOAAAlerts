@@ -4,6 +4,7 @@
     <div class="alert {{ 'active' if loop.first else 'inactive' }} {{ alert.severity or 'Unknown' }}" data-index="{{ loop.index0 }}"{% if alert.color %} style="--noaa-color: {{ alert.color }}"{% endif %}>
       {% set rollHead = config.showAsRoll and config.rollHeadline %}
       <div class="title{% if rollHead %} event-only{% endif %}">
+        {%- if config.showAlertCount and APIData.alerts.length > 1 %}<span class="alert-count">{{ loop.index }} of {{ APIData.alerts.length }}</span>{% endif %}
         <span class="event">{{ alert.event }}</span>
         {%- if not rollHead %}
         <span class="headline">{{ alert.headline }}</span>

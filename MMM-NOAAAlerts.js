@@ -28,6 +28,16 @@ Module.register("MMM-NOAAAlerts", {
 		rollPageTime: 0, // ms each page stays up; 0 = by length (about 3 words a second, at least 4 s)
 		rollSpeed: 450, // ms for one roll
 		rollDelay: 1000, // ms to wait after the last page before the next alert
+		// How each page comes in: "roll" (drops in from the top), "fade" (crossfade),
+		// "type" (types itself out), "scroll" (the text creeps upward like film credits).
+		rollStyle: "roll",
+		// How to show there's more text: "dots", "count", "progress", "edge", "arrow",
+		// "none", or several, e.g. "dots,progress".
+		rollIndicator: "arrow",
+		// Shorten NOAA's text to its "* WHAT..." and "* WHEN..." parts (where it has them).
+		showAlertCount: true, // "2 of 4" before the event name when there's more than one alert
+		shortText: false,
+		shortTextParts: ["WHAT", "WHEN"],
 		// Scroll the description/instruction across instead (used when showAsRoll is false).
 		// With several alerts, the next one comes up only after the text has scrolled all the way off.
 		showAsMarquee: false,
@@ -66,10 +76,22 @@ Module.register("MMM-NOAAAlerts", {
 	getTemplateData () {
 		const alerts = (this.APIData.alerts || []).map((al) => Object.assign({}, al, {
 			color: NOAAAlertColors.colorFor(al, this.config),
-			descriptionLine: (al.description || "").replace(/\s+/g, " ").trim(),
+			descriptionLine: this.shorten(al.description || "").replace(/\s+/g, " ").trim(),
 			instructionLine: (al.instruction || "").replace(/\s+/g, " ").trim()
 		}));
 		return { config: this.config, APIData: Object.assign({}, this.APIData, { alerts }) };
+	},
+
+	/** With shortText, keeps only the "* WHAT..." / "* WHEN..." parts of NOAA's text. */
+	shorten (text) {
+		if (!this.config.shortText) return text;
+		const parts = [];
+		const re = /\*\s*([A-Z][A-Z ]+?)\.\.\.([\s\S]*?)(?=\n\s*\*\s*[A-Z][A-Z ]+?\.\.\.|$)/g;
+		let m;
+		while ((m = re.exec(text))) {
+			if (this.config.shortTextParts.includes(m[1].trim())) parts.push(`${m[1].trim().charAt(0)}${m[1].trim().slice(1).toLowerCase()}: ${m[2].trim()}`);
+		}
+		return parts.length ? parts.join(" ") : text;
 	},
 
 	getHeader () {
@@ -202,9 +224,19 @@ Module.register("MMM-NOAAAlerts", {
 			}, 1000);
 			return;
 		}
+		const style = this.config.rollStyle;
+		box.classList.remove("style-roll", "style-fade", "style-type", "style-scroll", "edge-fade");
+		box.classList.add(`style-${style}`);
 		const pages = this.rollPages(box, text);
-		this.log(`roll: ${pages.length} page(s) of ${this.config.rollLines} line(s)`);
+		this.log(`roll (${style}): ${pages.length} page(s) of ${this.config.rollLines} line(s)`);
 		box.querySelectorAll(".roll-page").forEach((el) => el.remove());
+		this.rolling = true;
+		const holdFor = (t) => {
+			if (this.config.rollPageTime > 0) return this.config.rollPageTime;
+			const words = t.split(" ").length;
+			return Math.max(4000, (words / 3) * 1000);
+		};
+		const indicator = this.makeIndicator(box, pages.length);
 		const makePage = (t) => {
 			const el = document.createElement("div");
 			el.className = "roll-page";
@@ -212,14 +244,30 @@ Module.register("MMM-NOAAAlerts", {
 			box.appendChild(el);
 			return el;
 		};
-		let current = makePage(pages[0]);
+
+		if (style === "scroll") {
+			this.runCredits(box, pages, loop, done, indicator, run);
+			return;
+		}
+
 		let index = 0;
-		this.rolling = true;
-		const holdFor = (t) => {
-			if (this.config.rollPageTime > 0) return this.config.rollPageTime;
-			const words = t.split(" ").length;
-			return Math.max(4000, (words / 3) * 1000);
+		let current = makePage(style === "type" ? "" : pages[0]);
+		const typeOut = (el, t) => {
+			// Types the page out over about a third of its hold time (at most 3 s).
+			const total = Math.min(3000, holdFor(t) / 3);
+			const perChar = total / Math.max(t.length, 1);
+			let n = 0;
+			const tick = () => {
+				if (run !== this.rotation || !el.isConnected) return;
+				n = Math.min(t.length, n + Math.max(1, Math.round(50 / perChar)));
+				el.textContent = t.slice(0, n);
+				if (n < t.length) setTimeout(tick, 50);
+			};
+			tick();
 		};
+		if (style === "type") typeOut(current, pages[0]);
+		indicator.show(0, holdFor(pages[0]));
+
 		const step = () => {
 			if (run !== this.rotation || !this.rolling) return;
 			const nextIndex = index + 1;
@@ -230,21 +278,115 @@ Module.register("MMM-NOAAAlerts", {
 			}
 			if (pages.length === 1) {
 				// A single page that fits: nothing to roll; just keep it up.
+				indicator.show(0, holdFor(pages[0]));
 				this.rotateTimer = setTimeout(step, holdFor(pages[0]));
 				return;
 			}
 			index = nextIndex % pages.length;
-			const incoming = makePage(pages[index]);
-			incoming.classList.add("above");
 			const outgoing = current;
-			void incoming.offsetHeight; // let it start from above the box
-			incoming.classList.remove("above");
-			outgoing.classList.add("below");
-			current = incoming;
-			setTimeout(() => outgoing.remove(), this.config.rollSpeed + 100);
+			if (style === "type") {
+				current = outgoing;
+				typeOut(current, pages[index]);
+			} else {
+				const incoming = makePage(pages[index]);
+				incoming.classList.add("enter");
+				void incoming.offsetHeight; // start from the entering position
+				incoming.classList.remove("enter");
+				outgoing.classList.add("leave");
+				current = incoming;
+				setTimeout(() => outgoing.remove(), this.config.rollSpeed + 100);
+			}
+			indicator.show(index, this.config.rollSpeed + holdFor(pages[index]));
 			this.rotateTimer = setTimeout(step, this.config.rollSpeed + holdFor(pages[index]));
 		};
 		this.rotateTimer = setTimeout(step, holdFor(pages[0]));
+	},
+
+	/**
+	 * rollStyle "scroll": all the pages in one column that creeps upward through the
+	 * box, like film credits, at about one line per (hold time / rollLines).
+	 */
+	runCredits (box, pages, loop, done, indicator, run) {
+		const strip = document.createElement("div");
+		strip.className = "roll-page roll-strip";
+		strip.textContent = pages.join(" ");
+		box.appendChild(strip);
+		const boxHeight = box.clientHeight;
+		const textHeight = strip.scrollHeight;
+		if (textHeight <= boxHeight + 1) {
+			// Fits: nothing to scroll.
+			indicator.show(0, 4000);
+			this.rotateTimer = setTimeout(() => {
+				if (run !== this.rotation) return;
+				if (loop) this.runCredits(box, pages, loop, done, indicator, run);
+				else { this.rolling = false; done(); }
+			}, Math.max(4000, (pages[0].split(" ").length / 3) * 1000));
+			return;
+		}
+		const words = pages.join(" ").split(" ").length;
+		const readMs = Math.max(6000, (words / 3) * 1000);
+		const distance = textHeight - boxHeight;
+		const pause = 2000; // hold at the top and at the bottom
+		strip.style.transition = "none";
+		strip.style.transform = "translateY(0)";
+		indicator.show(0, readMs + pause * 2, pages.length);
+		this.rotateTimer = setTimeout(() => {
+			if (run !== this.rotation) return;
+			strip.style.transition = `transform ${readMs}ms linear`;
+			strip.style.transform = `translateY(${-distance}px)`;
+			this.rotateTimer = setTimeout(() => {
+				if (run !== this.rotation) return;
+				strip.remove();
+				if (loop) this.runCredits(box, pages, loop, done, indicator, run);
+				else { this.rolling = false; done(); }
+			}, readMs + pause);
+		}, pause);
+	},
+
+	/**
+	 * Shows that there is more text (rollIndicator): "dots" (● ○ ○), "count" (1/3),
+	 * "progress" (a thin line in the alert's color that fills while a page is up),
+	 * "edge" (a fade along the bottom edge while more is coming), "arrow" (▾ while
+	 * more is coming), or "none". Several can be combined: "dots,progress".
+	 */
+	makeIndicator (box, count) {
+		const kinds = String(this.config.rollIndicator || "none").split(/[\s,]+/).filter(Boolean);
+		const alertEl = box.parentElement;
+		alertEl.querySelectorAll(".roll-more").forEach((el) => el.remove());
+		const want = (k) => kinds.includes(k);
+		const bar = document.createElement("div");
+		bar.className = "roll-more";
+		const dots = document.createElement("span");
+		dots.className = "roll-dots";
+		const countEl = document.createElement("span");
+		countEl.className = "roll-count";
+		const arrow = document.createElement("span");
+		arrow.className = "roll-arrow";
+		arrow.textContent = "▾";
+		const progress = document.createElement("div");
+		progress.className = "roll-progress";
+		const fill = document.createElement("div");
+		progress.appendChild(fill);
+		const many = count > 1;
+		if (many && want("dots")) bar.appendChild(dots);
+		if (many && want("count")) bar.appendChild(countEl);
+		if (many && want("arrow")) bar.appendChild(arrow);
+		if (bar.childNodes.length) box.after(bar);
+		if (want("progress")) (bar.isConnected ? bar : box).after(progress);
+		return {
+			show: (i, ms) => {
+				dots.textContent = Array.from({ length: count }, (_, k) => (k === i ? "●" : "○")).join(" ");
+				countEl.textContent = `${i + 1}/${count}`;
+				const more = i < count - 1;
+				arrow.style.visibility = more ? "visible" : "hidden";
+				box.classList.toggle("edge-fade", want("edge") && more);
+				fill.style.transition = "none";
+				fill.style.width = "0%";
+				void fill.offsetWidth;
+				fill.style.transition = `width ${ms}ms linear`;
+				fill.style.width = "100%";
+			}
+		};
 	},
 
 	/** Splits text into pages that each fit rollLines lines of box, at word boundaries. */
@@ -424,7 +566,7 @@ Module.register("MMM-NOAAAlerts", {
 				box: mq.parentElement.clientWidth
 			} : null,
 			framesPerSecond: Math.round(frames / 30),
-			codeVersion: "roll-2"
+			codeVersion: "roll-3"
 		});
 	},
 

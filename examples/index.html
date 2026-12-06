@@ -60,6 +60,10 @@
 
 <div id="panels"></div>
 
+<h2>Ways to show long text, and that there's more of it</h2>
+<p class="intro">Each panel is the same long Winter Storm Warning with a different <code>rollStyle</code> / <code>rollIndicator</code> (headline kept on top here so you can compare just the text). Choose "roll" under Long text above.</p>
+<div id="styles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:0 40px;"></div>
+
 <h2>Every color (colorBy: "event")</h2>
 <div class="swatches" id="swatches"></div>
 
@@ -90,6 +94,19 @@ const SCENARIOS = [
     alerts: [A.sws, A.tornado, A.coastal, A.freeze], config: { showAsRoll: false, showAsMarquee: false, rotateInterval: 4000, showInstruction: true } },
   { title: "No alerts, showNoAlertText: true", note: "", alerts: [], config: { showNoAlertText: true } }
 ];
+// Ways to show long text, each on the same long Winter Storm Warning (needs "roll" chosen above).
+const realWinter = { ...A.winter, description: "* WHAT...Heavy snow expected. Total snow accumulations of 8 to 12 inches. Winds gusting as high as 40 mph.\n\n* WHERE...Southern Fairfield, Southern New Haven and Northern Fairfield Counties.\n\n* WHEN...From 7 PM Sunday to 7 AM EST Tuesday.\n\n* IMPACTS...Travel could be very difficult to impossible. The hazardous conditions could impact the Monday morning commute.\n\n* ADDITIONAL DETAILS...Snowfall rates of 1 to 2 inches per hour are possible Monday morning." };
+const STYLES = [
+  { title: "rollStyle: \"roll\" · rollIndicator: \"dots\"", note: "Each page drops in from the top; the dots show which page you're on and how many there are.", config: { rollStyle: "roll", rollIndicator: "dots" } },
+  { title: "rollStyle: \"fade\" · rollIndicator: \"count\"", note: "Crossfade between pages, the calmest. 1/3 under the text.", config: { rollStyle: "fade", rollIndicator: "count" } },
+  { title: "rollStyle: \"roll\" · rollIndicator: \"progress\"", note: "A thin line in the alert's color fills while each page is up, so you can see when it will change.", config: { rollStyle: "roll", rollIndicator: "progress" } },
+  { title: "rollStyle: \"fade\" · rollIndicator: \"dots,progress\"", note: "Both: how many pages, and when the next one comes.", config: { rollStyle: "fade", rollIndicator: "dots,progress" } },
+  { title: "rollStyle: \"roll\" · rollIndicator: \"edge\"", note: "The bottom of the text fades out while there's more to come; the last page is shown clean.", config: { rollStyle: "roll", rollIndicator: "edge" } },
+  { title: "rollStyle: \"roll\" · rollIndicator: \"arrow\" (the default)", note: "A small ▾ while there's more to come.", config: { rollStyle: "roll", rollIndicator: "arrow" } },
+  { title: "rollStyle: \"scroll\" · rollIndicator: \"progress\"", note: "The text creeps upward like film credits (pauses at the top and bottom). The line shows how far through it is.", config: { rollStyle: "scroll", rollIndicator: "progress" } },
+  { title: "rollStyle: \"type\" · rollIndicator: \"dots\"", note: "Each page types itself out. Eye-catching; maybe busy for a mirror.", config: { rollStyle: "type", rollIndicator: "dots" } },
+  { title: "shortText: true · rollIndicator: \"dots\"", note: "Only the WHAT and WHEN parts of NOAA's text (shortTextParts), so there's less to roll, often nothing.", config: { shortText: true, rollIndicator: "dots" } }
+].map((x) => ({ ...x, alerts: [realWinter], config: { ...x.config, rollHeadline: false } }));
 
 // ---------- a small stand-in for MagicMirror ----------
 const Log = { log: (...a) => console.log(...a) };
@@ -127,9 +144,10 @@ function globalConfig () {
 function build (scenarios) {
   instances.forEach((m) => m.stopRotation());
   instances.length = 0;
-  const host = document.getElementById("panels");
-  host.innerHTML = "";
-  scenarios.forEach((s, i) => {
+  document.getElementById("panels").innerHTML = "";
+  document.getElementById("styles").innerHTML = "";
+  scenarios.concat(STYLES).forEach((s, i) => {
+    const host = document.getElementById(i < scenarios.length ? "panels" : "styles");
     const id = `module_${i}_MMM-NOAAAlerts`;
     host.insertAdjacentHTML("beforeend", `<div class="panel"><header class="mm">${s.title}</header>
       <div id="${id}" class="module MMM-NOAAAlerts"><div class="module-content"></div></div>

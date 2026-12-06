@@ -43,6 +43,13 @@
   font-weight: normal;
 }
 
+.MMM-NOAAAlerts .alert-count {
+  color: #777;
+  font-size: small;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
 .MMM-NOAAAlerts .title.event-only .event::after {
   content: none;
 }
@@ -123,13 +130,73 @@
   transition: transform var(--noaa-roll-speed, 450ms) ease-in-out;
 }
 
-.MMM-NOAAAlerts .roll-page.above {
+/* rollStyle "roll": the next page drops in from the top, the old one leaves out the bottom. */
+.MMM-NOAAAlerts .style-roll .roll-page.enter {
   transform: translateY(calc(-1 * var(--noaa-roll-height, 100%)));
   transition: none;
 }
 
-.MMM-NOAAAlerts .roll-page.below {
+.MMM-NOAAAlerts .style-roll .roll-page.leave {
   transform: translateY(var(--noaa-roll-height, 100%));
+}
+
+/* rollStyle "fade": crossfade. */
+.MMM-NOAAAlerts .style-fade .roll-page {
+  transition: opacity var(--noaa-roll-speed, 450ms) ease-in-out;
+  opacity: 1;
+}
+
+.MMM-NOAAAlerts .style-fade .roll-page.enter {
+  opacity: 0;
+  transition: none;
+}
+
+.MMM-NOAAAlerts .style-fade .roll-page.leave {
+  opacity: 0;
+}
+
+/* rollStyle "scroll": one strip creeping upward. */
+.MMM-NOAAAlerts .roll-strip {
+  transition: none;
+}
+
+/* rollIndicator "edge": fade the bottom of the text while more is coming. */
+.MMM-NOAAAlerts .rollBox.edge-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.MMM-NOAAAlerts .roll-more {
+  text-align: center;
+  font-size: small;
+  line-height: 1.2;
+  color: #666;
+  margin-top: 2px;
+}
+
+.MMM-NOAAAlerts .roll-more > span + span {
+  margin-left: 8px;
+}
+
+.MMM-NOAAAlerts .roll-dots {
+  letter-spacing: 1px;
+  color: var(--noaa-color);
+  opacity: 0.8;
+}
+
+.MMM-NOAAAlerts .roll-progress {
+  height: 2px;
+  margin: 3px auto 0;
+  width: 40%;
+  background: #222;
+  overflow: hidden;
+}
+
+.MMM-NOAAAlerts .roll-progress > div {
+  height: 100%;
+  width: 0;
+  background: var(--noaa-color);
+  opacity: 0.8;
 }
 
 .MMM-NOAAAlerts .roll-probe {
