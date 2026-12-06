@@ -68,6 +68,10 @@ Module.register("MMM-NOAAAlerts", {
 		if (this.config.debug) Log.log(`${this.name}:`, ...args);
 	},
 
+	start () {
+		if (this.config.debug) setInterval(() => this.reportStatus(), 30 * 1000);
+	},
+
 	notificationReceived (notification) {
 		if (notification === "ALL_MODULES_STARTED") {
 			this.sendSocketNotification("CONFIG", this.config);
@@ -93,10 +97,12 @@ Module.register("MMM-NOAAAlerts", {
 		this.rotation++;
 		clearTimeout(this.rotateTimer);
 		this.rotateTimer = null;
-		if (this.marqueeAnim) {
-			this.marqueeAnim.cancel();
-			this.marqueeAnim = null;
-		}
+		this.cancelMarquee();
+	},
+
+	cancelMarquee () {
+		if (this.marqueeFrame) cancelAnimationFrame(this.marqueeFrame);
+		this.marqueeFrame = null;
 	},
 
 	startRotation () {
@@ -115,10 +121,7 @@ Module.register("MMM-NOAAAlerts", {
 			el.classList.toggle("active", on);
 			el.classList.toggle("inactive", !on);
 		});
-		if (this.marqueeAnim) {
-			this.marqueeAnim.cancel();
-			this.marqueeAnim = null;
-		}
+		this.cancelMarquee();
 		const el = els[this.activeItem];
 		const next = () => {
 			if (run !== this.rotation) return; // an update came in meanwhile
@@ -142,10 +145,12 @@ Module.register("MMM-NOAAAlerts", {
 	 * left the left edge, at marqueeSpeed px/s, then calls done. Loops forever
 	 * when it's the only alert.
 	 *
-	 * Uses the Web Animations API: its `finished` promise resolves only when the
-	 * scroll has really reached the end, even when a slow device (a Pi driving a
-	 * 4K screen) starts or runs the animation late. A timer guessing the length
-	 * cut alerts off early there.
+	 * Moved frame by frame from JavaScript (requestAnimationFrame) rather than
+	 * handed to the GPU as a CSS/Web animation: on a Pi driving a 4K screen the
+	 * very wide text strip may be too big for the GPU to animate. Because the code
+	 * moves the text itself, it knows exactly when the end has left the screen.
+	 * A slow frame moves the text at most a quarter second's worth, so a struggling
+	 * device scrolls a little slower but never skips text.
 	 */
 	runMarquee (marquee, loop, done) {
 		const run = this.rotation;
@@ -159,41 +164,82 @@ Module.register("MMM-NOAAAlerts", {
 			}, 1000);
 			return;
 		}
-		const seconds = Math.max((boxWidth + textWidth) / Math.max(this.config.marqueeSpeed, 1), 1);
-		this.log(`scrolling ${textWidth}px of text over ${seconds.toFixed(1)}s`);
-		const anim = marquee.animate(
-			[{ transform: `translateX(${boxWidth}px)` }, { transform: `translateX(${-textWidth}px)` }],
-			{ duration: seconds * 1000, iterations: loop ? Infinity : 1, easing: "linear", fill: "forwards" }
-		);
-		this.marqueeAnim = anim;
-		if (loop) return;
+		const speed = Math.max(Number(this.config.marqueeSpeed) || 80, 1);
+		const seconds = (boxWidth + textWidth) / speed;
+		this.log(`scrolling ${textWidth}px of text across ${boxWidth}px, about ${seconds.toFixed(1)}s`);
+		let pos = boxWidth;
+		let last = null;
 		let finished = false;
+		this.lastFrameAt = performance.now();
+		marquee.style.transform = `translateX(${pos}px)`;
 		const finish = () => {
-			if (finished || run !== this.rotation || this.marqueeAnim !== anim) return; // replaced meanwhile
+			if (finished || run !== this.rotation) return;
 			finished = true;
+			this.cancelMarquee();
 			clearTimeout(this.rotateTimer);
 			done();
 		};
-		anim.finished.then(finish).catch(() => { /* cancelled by a newer rotation */ });
-		// Guard against a page that has stopped drawing (the animation clock doesn't move):
-		// move on only if the scroll has made no progress at all for a whole scroll's length.
-		// A scroll that is merely running late keeps making progress, so it is never cut short.
-		let lastTime = -1;
-		let stalledSince = performance.now();
+		const frame = (ts) => {
+			if (finished || run !== this.rotation) return;
+			this.frames = (this.frames || 0) + 1;
+			this.lastFrameAt = performance.now();
+			if (last !== null) pos -= (speed * Math.min(ts - last, 250)) / 1000;
+			last = ts;
+			if (pos <= -textWidth) {
+				if (loop) {
+					pos = boxWidth;
+				} else {
+					marquee.style.transform = `translateX(${-textWidth}px)`;
+					finish();
+					return;
+				}
+			}
+			marquee.style.transform = `translateX(${pos.toFixed(1)}px)`;
+			this.marqueeFrame = requestAnimationFrame(frame);
+		};
+		this.marqueeFrame = requestAnimationFrame(frame);
+		if (loop) return;
+		// Guard against a page that has stopped drawing frames altogether: move on
+		// only after no frame at all for a whole scroll's length. A slow page still
+		// draws frames, so its scroll is never cut short.
 		const watch = () => {
 			if (finished || run !== this.rotation) return;
-			const t = anim.currentTime || 0;
-			if (t !== lastTime) {
-				lastTime = t;
-				stalledSince = performance.now();
-			} else if (performance.now() - stalledSince > seconds * 1000 + 10000) {
-				this.log("marquee made no progress; moving on");
+			if (performance.now() - this.lastFrameAt > seconds * 1000 + 10000) {
+				this.log("no frames drawn; moving on");
 				finish();
 				return;
 			}
 			this.rotateTimer = setTimeout(watch, 1000);
 		};
 		this.rotateTimer = setTimeout(watch, 1000);
+	},
+
+	/**
+	 * With debug: true, every screen showing the mirror reports what it is doing to
+	 * MagicMirror's server log (pm2 logs), so a kiosk you can't open devtools on
+	 * (FullPageOS) can still be checked.
+	 */
+	reportStatus () {
+		const root = document.getElementById(this.identifier);
+		const active = root && root.querySelector(".alert.active");
+		const mq = active && active.querySelector(".marquee");
+		const frames = this.frames || 0;
+		this.frames = 0;
+		this.sendSocketNotification("NOAA_STATUS", {
+			browser: (navigator.userAgent.match(/(Chrom\w+|Electron)\/[\d.]+/g) || [navigator.userAgent]).join(" "),
+			screen: `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}x`,
+			visible: document.visibilityState,
+			alerts: this.alertElements().length,
+			showing: active ? `${this.activeItem + 1}: ${(active.querySelector(".event") || active).textContent.trim()}` : "none",
+			alertDisplay: active ? getComputedStyle(active).display : null,
+			marquee: mq ? {
+				transform: mq.style.transform,
+				text: mq.scrollWidth,
+				box: mq.parentElement.clientWidth
+			} : null,
+			framesPerSecond: Math.round(frames / 30),
+			codeVersion: "raf-1"
+		});
 	},
 
 	suspend () {

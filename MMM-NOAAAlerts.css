@@ -67,7 +67,7 @@
 }
 
 /* Marquee: the module measures the text and scrolls all of it past at an
- * even speed (Web Animations API), and the next alert waits until it has gone
+ * even speed (moved frame by frame from JavaScript), and the next alert waits until it has gone
  * off the left edge. Until then the text waits just off the right edge. */
 .MMM-NOAAAlerts .marqueeBox {
   width: 100%;
@@ -81,7 +81,6 @@
   display: inline-block;
   white-space: nowrap;
   transform: translateX(100vw);
-  will-change: transform;
 }
 
 @keyframes noaa-fade-in {

@@ -19,6 +19,8 @@ module.exports = NodeHelper.create({
 			// save payload config info
 			this.config=payload;
 			this.performFetch();
+		} else if (notification === "NOAA_STATUS") {
+			Log.log(this.name + " screen status: " + JSON.stringify(payload));
 		} else if (notification === NOAA_ALERTS_FETCH_MESSAGE){			
 			this.performFetch();
 		}
