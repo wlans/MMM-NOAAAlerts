@@ -35,6 +35,7 @@ Module.register("MMM-NOAAAlerts", {
 		// "none", or several, e.g. "dots,progress".
 		rollIndicator: "arrow",
 		// Shorten NOAA's text to its "* WHAT..." and "* WHEN..." parts (where it has them).
+		showSeverity: true, // "(Minor)", "(Severe)" etc. after the event name
 		showAlertCount: true, // "2 of 4" before the event name when there's more than one alert
 		shortText: false,
 		shortTextParts: ["WHAT", "WHEN"],

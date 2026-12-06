@@ -43,6 +43,22 @@
   font-weight: normal;
 }
 
+.MMM-NOAAAlerts .severity-label {
+  color: #888;
+  font-size: small;
+  white-space: nowrap;
+}
+
+/* The colon after the event name goes after the severity label instead. */
+.MMM-NOAAAlerts .title:not(.event-only) .event:has(+ .severity-label)::after {
+  content: none;
+}
+
+.MMM-NOAAAlerts .title:not(.event-only) .severity-label::after {
+  content: ":";
+  color: #999;
+}
+
 .MMM-NOAAAlerts .alert-count {
   color: #777;
   font-size: small;

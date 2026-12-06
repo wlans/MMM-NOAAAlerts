@@ -28,6 +28,10 @@
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; font-size: 14px; }
   .swatches div { display: flex; justify-content: space-between; gap: 8px; }
   .swatches code { color: #555; }
+  .sev-group h3 { font-weight: 400; font-size: 17px; color: #ccc; margin: 22px 0 8px; display: flex; align-items: center; gap: 10px; }
+  .sev-group h3 .sev-name { font-weight: 700; }
+  .sev-group h3 small { color: #666; font-size: 13px; }
+  .chip { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -50,6 +54,9 @@
     <label><input type="radio" name="mode" value="css"> marquee, css</label>
     <label><input type="radio" name="mode" value="js"> marquee, js</label>
   </fieldset>
+  <fieldset><legend>showSeverity</legend>
+    <label><input type="checkbox" id="showSeverity" checked> on</label>
+  </fieldset>
   <fieldset><legend>colorHeadline</legend>
     <label><input type="checkbox" id="colorHeadline"> on</label>
   </fieldset>
@@ -60,12 +67,17 @@
 
 <div id="panels"></div>
 
-<h2>Ways to show long text, and that there's more of it</h2>
-<p class="intro">Each panel is the same long Winter Storm Warning with a different <code>rollStyle</code> / <code>rollIndicator</code> (headline kept on top here so you can compare just the text). Choose "roll" under Long text above.</p>
+<h2>Long text, and showing there's more of it</h2>
+<p class="intro">A long Winter Storm Warning with the defaults: pages roll in from the top, and a ▾ shows while there's more to come. Choose "roll" under Long text above.</p>
 <div id="styles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:0 40px;"></div>
 
-<h2>Every color (colorBy: "event")</h2>
-<div class="swatches" id="swatches"></div>
+<h2>colorBy compared</h2>
+<p class="intro">The same alerts under each <code>colorBy</code> setting. With <code>"severity"</code> there are only five colors, so different alert types often look the same (all the Moderate ones are orange). With <code>"event"</code> each type has the NWS's own color.</p>
+<table id="compare" style="border-collapse:collapse;font-size:16px;margin-bottom:10px;"></table>
+
+<h2>Every color, by severity</h2>
+<p class="intro">Every alert type the module knows, in its <code>colorBy: "event"</code> color, grouped by the severity NOAA usually gives it. The chip after each name is the color it would get with <code>colorBy: "severity"</code> instead. NOAA sets the severity on each alert, so a type can turn up in another group.</p>
+<div id="swatches"></div>
 
 <script>
 // ---------- mock NOAA data (shape node_helper.js sends) ----------
@@ -94,18 +106,10 @@ const SCENARIOS = [
     alerts: [A.sws, A.tornado, A.coastal, A.freeze], config: { showAsRoll: false, showAsMarquee: false, rotateInterval: 4000, showInstruction: true } },
   { title: "No alerts, showNoAlertText: true", note: "", alerts: [], config: { showNoAlertText: true } }
 ];
-// Ways to show long text, each on the same long Winter Storm Warning (needs "roll" chosen above).
+// A long alert with the default roll and ▾ (needs "roll" chosen above).
 const realWinter = { ...A.winter, description: "* WHAT...Heavy snow expected. Total snow accumulations of 8 to 12 inches. Winds gusting as high as 40 mph.\n\n* WHERE...Southern Fairfield, Southern New Haven and Northern Fairfield Counties.\n\n* WHEN...From 7 PM Sunday to 7 AM EST Tuesday.\n\n* IMPACTS...Travel could be very difficult to impossible. The hazardous conditions could impact the Monday morning commute.\n\n* ADDITIONAL DETAILS...Snowfall rates of 1 to 2 inches per hour are possible Monday morning." };
 const STYLES = [
-  { title: "rollStyle: \"roll\" · rollIndicator: \"dots\"", note: "Each page drops in from the top; the dots show which page you're on and how many there are.", config: { rollStyle: "roll", rollIndicator: "dots" } },
-  { title: "rollStyle: \"fade\" · rollIndicator: \"count\"", note: "Crossfade between pages, the calmest. 1/3 under the text.", config: { rollStyle: "fade", rollIndicator: "count" } },
-  { title: "rollStyle: \"roll\" · rollIndicator: \"progress\"", note: "A thin line in the alert's color fills while each page is up, so you can see when it will change.", config: { rollStyle: "roll", rollIndicator: "progress" } },
-  { title: "rollStyle: \"fade\" · rollIndicator: \"dots,progress\"", note: "Both: how many pages, and when the next one comes.", config: { rollStyle: "fade", rollIndicator: "dots,progress" } },
-  { title: "rollStyle: \"roll\" · rollIndicator: \"edge\"", note: "The bottom of the text fades out while there's more to come; the last page is shown clean.", config: { rollStyle: "roll", rollIndicator: "edge" } },
   { title: "rollStyle: \"roll\" · rollIndicator: \"arrow\" (the default)", note: "A small ▾ while there's more to come.", config: { rollStyle: "roll", rollIndicator: "arrow" } },
-  { title: "rollStyle: \"scroll\" · rollIndicator: \"progress\"", note: "The text creeps upward like film credits (pauses at the top and bottom). The line shows how far through it is.", config: { rollStyle: "scroll", rollIndicator: "progress" } },
-  { title: "rollStyle: \"type\" · rollIndicator: \"dots\"", note: "Each page types itself out. Eye-catching; maybe busy for a mirror.", config: { rollStyle: "type", rollIndicator: "dots" } },
-  { title: "shortText: true · rollIndicator: \"dots\"", note: "Only the WHAT and WHEN parts of NOAA's text (shortTextParts), so there's less to roll, often nothing.", config: { shortText: true, rollIndicator: "dots" } }
 ].map((x) => ({ ...x, alerts: [realWinter], config: { ...x.config, rollHeadline: false } }));
 
 // ---------- a small stand-in for MagicMirror ----------
@@ -135,6 +139,7 @@ function globalConfig () {
     colorBy: document.querySelector("input[name=colorBy]:checked").value,
     marqueeSpeed: Number(document.querySelector("input[name=speed]:checked").value),
     colorHeadline: document.getElementById("colorHeadline").checked,
+    showSeverity: document.getElementById("showSeverity").checked,
     showAsRoll: document.querySelector("input[name=mode]:checked").value === "roll",
     marqueeMode: document.querySelector("input[name=mode]:checked").value === "js" ? "js" : "css",
     debug: true
@@ -166,10 +171,47 @@ function build (scenarios) {
   });
 }
 
+// A typical NOAA severity for each sample type.
+const COMPARE = [
+  ["Tornado Warning", "Extreme"], ["Hurricane Warning", "Extreme"], ["Severe Thunderstorm Warning", "Severe"],
+  ["Flash Flood Warning", "Severe"], ["Blizzard Warning", "Severe"], ["Winter Storm Warning", "Moderate"],
+  ["Wind Advisory", "Moderate"], ["Freeze Warning", "Moderate"], ["Heat Advisory", "Moderate"],
+  ["Dense Fog Advisory", "Minor"], ["Coastal Flood Advisory", "Minor"], ["Winter Weather Advisory", "Minor"],
+  ["Special Weather Statement", "Moderate"], ["Air Quality Alert", "Unknown"]
+];
+function compare () {
+  const cell = (a, colorBy) => {
+    const c = NOAAAlertColors.colorFor(a, { colorBy });
+    return `<td style="padding:5px 18px;border-bottom:1px solid #222;"><b style="color:${c || "#ccc"}">${a.event}</b> <code style="color:#555;font-size:12px">${c || "plain #ccc"}</code></td>`;
+  };
+  document.getElementById("compare").innerHTML =
+    `<tr style="color:#ccc;text-align:left"><th style="padding:5px 18px">severity</th><th style="padding:5px 18px">colorBy: "event" (default)</th><th style="padding:5px 18px">colorBy: "severity"</th><th style="padding:5px 18px">colorBy: "none"</th></tr>` +
+    COMPARE.map(([event, severity]) => {
+      const a = { event, severity };
+      return `<tr><td style="padding:5px 18px;border-bottom:1px solid #222;color:#888">${severity}</td>${cell(a, "event")}${cell(a, "severity")}${cell(a, "none")}</tr>`;
+    }).join("");
+}
+
+// The severity NOAA usually gives each type (it is set per alert, so this is typical, not fixed).
+const EXTREME = ["Tsunami Warning", "Tornado Warning", "Extreme Wind Warning", "Hurricane Warning", "Typhoon Warning", "Storm Surge Warning", "Hurricane Force Wind Warning", "Earthquake Warning", "Nuclear Power Plant Warning", "Radiological Hazard Warning"];
+function typicalSeverity (ev) {
+  if (EXTREME.includes(ev) || /Emergency/.test(ev)) return "Extreme";
+  if (/Warning/.test(ev)) return "Severe";
+  if (/Watch/.test(ev)) return "Moderate";
+  if (/Advisory/.test(ev)) return "Minor";
+  if (/Statement|Outlook|Message|Forecast/.test(ev)) return "Minor";
+  return "Unknown";
+}
 function swatches () {
-  document.getElementById("swatches").innerHTML = Object.keys(NOAAAlertColors.EVENT).map((ev) => {
-    const c = NOAAAlertColors.colorFor({ event: ev }, {});
-    return `<div><span style="color:${c};font-weight:bold">${ev}</span><code>${c}</code></div>`;
+  const groups = { Extreme: [], Severe: [], Moderate: [], Minor: [], Unknown: [] };
+  Object.keys(NOAAAlertColors.EVENT).forEach((ev) => groups[typicalSeverity(ev)].push(ev));
+  document.getElementById("swatches").innerHTML = Object.entries(groups).filter(([, evs]) => evs.length).map(([sev, evs]) => {
+    const sc = NOAAAlertColors.colorFor({ event: "?", severity: sev }, { colorBy: "severity" });
+    return `<div class="sev-group"><h3><span class="chip" style="background:${sc}"></span><span class="sev-name" style="color:${sc}">${sev}</span><small>${evs.length} types · with colorBy "severity" they'd all be ${sc}</small></h3>
+      <div class="swatches">${evs.map((ev) => {
+        const c = NOAAAlertColors.colorFor({ event: ev, severity: sev }, {});
+        return `<div><span style="color:${c};font-weight:bold">${ev}</span><span><code>${c}</code> <span class="chip" style="background:${sc}" title="severity color"></span></span></div>`;
+      }).join("")}</div></div>`;
   }).join("");
 }
 
@@ -196,6 +238,7 @@ async function liveData () {
   new Function(js)(); // runs Module.register(...)
   build(current);
   swatches();
+  compare();
   document.querySelectorAll(".controls input").forEach((i) => i.addEventListener("change", () => build(current)));
   document.getElementById("live").addEventListener("click", liveData);
 })();

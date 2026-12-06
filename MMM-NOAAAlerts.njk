@@ -6,6 +6,7 @@
       <div class="title{% if rollHead %} event-only{% endif %}">
         {%- if config.showAlertCount and APIData.alerts.length > 1 %}<span class="alert-count">{{ loop.index }} of {{ APIData.alerts.length }}</span>{% endif %}
         <span class="event">{{ alert.event }}</span>
+        {%- if config.showSeverity and alert.severity %} <span class="severity-label sev-{{ alert.severity }}">({{ alert.severity }})</span>{% endif %}
         {%- if not rollHead %}
         <span class="headline">{{ alert.headline }}</span>
         {%- endif %}
