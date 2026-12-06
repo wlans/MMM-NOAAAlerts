@@ -18,8 +18,6 @@
     },
     "homepage": "https://github.com/mmtsweng/MMM-NOAAAlerts#readme",
     "dependencies": {
-        "jquery": "^3.7.1",
-        "jquery.marquee": "^1.6.1",
         "url": "^0.11.0"
     }
 }

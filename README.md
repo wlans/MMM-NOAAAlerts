@@ -52,7 +52,7 @@ Below is an example configuration. Note that the new `marqueeDelay` option (defa
 
 ## Updating
 
-After `git pull`, run `npm install` in the module folder: the marquee uses jQuery and jQuery.Marquee from `node_modules`.
+After `git pull`, run `npm install` in the module folder.
 
 ```
 cd ~/MagicMirror/modules/MMM-NOAAAlerts
@@ -102,10 +102,16 @@ There are multiple ways to set the forecast area. NOAA offers extensive document
 | `showInstruction`| `false`                                                          | When true, displays instructions provided by NOAA along with the alert.                                                       |
 | `showNoAlertText`| `false`                                                          | When true, displays the `noAlertText` if there are no active weather alerts.                                                  |
 | `noAlertText`    | `'There are no active weather alerts in this area'`              | Text to display when no alerts are available and `showNoAlertText` is enabled.                                                 |
+| `showAsRoll`     | `true`                                                           | Roll the description/instructions: long text is split into pages of `rollLines` lines; each next page drops in from the top and pushes the old one out, and the next alert comes after the last page. Takes precedence over `showAsMarquee`; set it to `false` to use the marquee or the two-line clamp. |
+| `rollHeadline`   | `true`                                                           | Put the headline in the roll too, so the title line is just the colored event name and the long headline rolls with the rest. |
+| `rollLines`      | `2`                                                              | Lines of text per page. |
+| `rollPageTime`   | `0`                                                              | Milliseconds each page stays up. `0` sets it by length: about 3 words a second, at least 4 seconds. |
+| `rollSpeed`      | `450`                                                            | Milliseconds for one roll. |
+| `rollDelay`      | `1000`                                                           | Milliseconds to wait after the last page before the next alert. |
 | `showAsMarquee`  | `false`                                                          | When true, the alert's description and instructions will scroll (marquee effect) from left-to-right.                          |
 | `marqueeDelay`   | `2000` (ms)                                                      | **New Option:** Delay after a full marquee scroll before advancing to the next alert. Only used if `showAsMarquee` is enabled.     |
 | `marqueeSpeed`   | `35` (px/s)                                                      | Scroll speed of the marquee. Long descriptions take longer; the next alert waits until the whole text has scrolled off. |
-| `marqueeMode`    | `"jquery"`                                                       | `"jquery"`: scroll with [jQuery.Marquee](https://github.com/aamirafridi/jQuery.Marquee), a CSS animation the browser runs on its own, smooth even on a Raspberry Pi. `"js"`: move the text frame by frame from JavaScript. If jQuery didn't load (no `npm install`), the module falls back to `"js"`. |
+| `marqueeMode`    | `"css"`                                                          | How the marquee scrolls (only with `showAsRoll: false`, `showAsMarquee: true`). `"css"`: a CSS animation. `"js"`: moved frame by frame from JavaScript. |
 | `colorBy`        | `"event"`                                                        | `"event"`: the NWS's own color for each alert type, as on the weather.gov warnings map (falls back to severity for unknown types). `"severity"`: Extreme magenta, Severe red, Moderate orange, Minor yellow, Unknown grey. `"none"`: no color. |
 | `eventColors`    | `{}`                                                             | Override or add event colors, e.g. `{ "Coastal Flood Advisory": "#7CFC00" }`. |
 | `severityColors` | `{}`                                                             | Override severity colors, e.g. `{ Minor: "#FFFF00" }`. |

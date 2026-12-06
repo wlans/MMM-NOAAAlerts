@@ -1,5 +1,7 @@
-.MMM-NOAAAlerts {
-  margin: 0;
+/* Keep a gap under the module so the next one doesn't butt up against it.
+ * Change --noaa-bottom-gap in custom.css to taste. */
+.module.MMM-NOAAAlerts {
+  margin-bottom: var(--noaa-bottom-gap, 24px);
 }
 
 .MMM-NOAAAlerts .NOAA_Alert {
@@ -41,6 +43,10 @@
   font-weight: normal;
 }
 
+.MMM-NOAAAlerts .title.event-only .event::after {
+  content: none;
+}
+
 .MMM-NOAAAlerts .headline {
   color: #ccc;
   display: inline;
@@ -66,9 +72,9 @@
   text-align: center;
 }
 
-/* Marquee: jQuery.Marquee scrolls the whole text past at marqueeSpeed with a
- * CSS animation, and the next alert waits until it has gone off the left edge.
- * (marqueeMode "js" moves .marquee itself instead.) */
+/* Marquee: a plain CSS animation, like the original module's, over the whole
+ * text. The module sets the distance and duration; the next alert waits until
+ * the text has gone off the left edge. (marqueeMode "js" moves it from JS.) */
 .MMM-NOAAAlerts .marqueeBox {
   width: 100%;
   overflow: hidden;
@@ -80,15 +86,65 @@
   color: #999;
   display: inline-block;
   white-space: nowrap;
-}
-
-/* Before the scroll starts, keep the text just off the right edge. */
-.MMM-NOAAAlerts .marqueeBox > .marquee {
   transform: translateX(100vw);
 }
 
-.MMM-NOAAAlerts .js-marquee-wrapper {
-  will-change: transform;
+.MMM-NOAAAlerts .marquee.scrolling {
+  animation: noaa-marquee var(--noaa-duration, 60s) linear var(--noaa-iterations, 1) forwards;
+}
+
+/* Roll (showAsRoll): pages of rollLines lines; the next page drops in from the
+ * top and pushes the current one out the bottom. */
+.MMM-NOAAAlerts .rollBox {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  white-space: normal;
+  font-size: small;
+  line-height: 1.3;
+  margin-top: 4px;
+  max-width: 100%;
+  height: 2.6em; /* replaced with the measured height once it runs */
+}
+
+.MMM-NOAAAlerts .rollBox > .roll-text {
+  display: none;
+}
+
+.MMM-NOAAAlerts .roll-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  color: #999;
+  white-space: normal;
+  text-align: center;
+  transform: translateY(0);
+  transition: transform var(--noaa-roll-speed, 450ms) ease-in-out;
+}
+
+.MMM-NOAAAlerts .roll-page.above {
+  transform: translateY(calc(-1 * var(--noaa-roll-height, 100%)));
+  transition: none;
+}
+
+.MMM-NOAAAlerts .roll-page.below {
+  transform: translateY(var(--noaa-roll-height, 100%));
+}
+
+.MMM-NOAAAlerts .roll-probe {
+  visibility: hidden;
+  transition: none;
+}
+
+@keyframes noaa-marquee {
+  from {
+    transform: translateX(var(--noaa-from));
+  }
+
+  to {
+    transform: translateX(var(--noaa-to));
+  }
 }
 
 @keyframes noaa-fade-in {

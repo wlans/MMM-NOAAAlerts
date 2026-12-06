@@ -18,14 +18,23 @@ Module.register("MMM-NOAAAlerts", {
 		showNoAlertText: false,
 		noAlertText: "There are no active weather alerts in this area",
 		removeGap: true,
-		// Scroll the description/instruction across instead of clamping it to two lines.
+		// Roll the description/instruction: long text is split into pages of rollLines
+		// lines; each new page rolls down from the top and pushes the old one out (like
+		// phosphor's Roll page effect). The next alert comes after the last page.
+		// Takes precedence over showAsMarquee.
+		showAsRoll: true,
+		rollHeadline: true, // put the headline in the roll too, so the title is just the event name
+		rollLines: 2, // lines of text per page
+		rollPageTime: 0, // ms each page stays up; 0 = by length (about 3 words a second, at least 4 s)
+		rollSpeed: 450, // ms for one roll
+		rollDelay: 1000, // ms to wait after the last page before the next alert
+		// Scroll the description/instruction across instead (used when showAsRoll is false).
 		// With several alerts, the next one comes up only after the text has scrolled all the way off.
 		showAsMarquee: false,
 		marqueeSpeed: 35, // pixels per second
 		marqueeDelay: 2000, // ms to wait after a scroll finishes before the next alert
-		// "jquery": jQuery.Marquee, a CSS animation the browser runs on its own (smooth on a Pi).
-		// "js": move the text frame by frame from JavaScript (fallback if jQuery didn't load).
-		marqueeMode: "jquery",
+		// "css": one plain CSS animation per pass. "js": moved frame by frame from JavaScript.
+		marqueeMode: "css",
 		// "event": the NWS's own color for each alert type (as on weather.gov's map),
 		//          falling back to severity for types it doesn't know.
 		// "severity": by NOAA severity (Extreme, Severe, Moderate, Minor, Unknown).
@@ -43,12 +52,7 @@ Module.register("MMM-NOAAAlerts", {
 	rotation: 0, // bumps on every (re)start so stale timers/listeners do nothing
 
 	getScripts () {
-		return [
-			this.file("node_modules/jquery/dist/jquery.min.js"),
-			this.file("node_modules/jquery.marquee/jquery.marquee.min.js"),
-			this.file("noaa-jquery.js"),
-			this.file("noaa-colors.js")
-		];
+		return [this.file("noaa-colors.js")];
 	},
 
 	getStyles () {
@@ -109,22 +113,14 @@ Module.register("MMM-NOAAAlerts", {
 	},
 
 	cancelMarquee () {
+		this.rolling = false;
 		if (this.marqueeFrame) cancelAnimationFrame(this.marqueeFrame);
 		this.marqueeFrame = null;
-		if (this.$marquee) {
-			const $box = this.$marquee;
-			this.$marquee = null;
-			// The plugin adds a <style> with its keyframes for every run; remove it with the marquee.
-			const wrapper = $box[0].querySelector(".js-marquee-wrapper");
-			const name = wrapper && wrapper.style.animationName;
-			try {
-				$box.marquee("destroy");
-			} catch (e) { /* already gone */ }
-			if (name) {
-				document.querySelectorAll("head style").forEach((st) => {
-					if (st.textContent.includes(name)) st.remove();
-				});
-			}
+		if (this.cssMarquee) {
+			const { el, onEnd } = this.cssMarquee;
+			this.cssMarquee = null;
+			el.removeEventListener("animationend", onEnd);
+			el.classList.remove("scrolling");
 		}
 	},
 
@@ -151,7 +147,15 @@ Module.register("MMM-NOAAAlerts", {
 			this.showAlert(this.activeItem + 1);
 		};
 
-		if (this.config.showAsMarquee) {
+		if (this.config.showAsRoll) {
+			const roll = el.querySelector(".rollBox");
+			if (roll) {
+				this.runRoll(roll, els.length === 1, () => {
+					this.rotateTimer = setTimeout(next, this.config.rollDelay);
+				});
+				return;
+			}
+		} else if (this.config.showAsMarquee) {
 			const marquee = el.querySelector(".marquee");
 			if (marquee) {
 				this.runMarquee(marquee, els.length === 1, () => {
@@ -176,65 +180,150 @@ Module.register("MMM-NOAAAlerts", {
 	 * device scrolls a little slower but never skips text.
 	 */
 	runMarquee (marquee, loop, done) {
-		const $ = window.NOAAjQuery;
-		if (this.config.marqueeMode !== "js" && $ && $.fn.marquee) {
-			this.runMarqueeJQuery($, marquee, loop, done);
-		} else {
-			if (this.config.marqueeMode !== "js") this.log("jQuery.Marquee not loaded (run npm install in the module folder); using the JS scroller");
-			this.runMarqueeJs(marquee, loop, done);
-		}
+		if (this.config.marqueeMode === "js") this.runMarqueeJs(marquee, loop, done);
+		else this.runMarqueeCss(marquee, loop, done);
 	},
 
 	/**
-	 * jQuery.Marquee: one CSS animation from just past the right edge until the
-	 * end of the text has left the left edge, at marqueeSpeed px/s. The browser's
-	 * compositor runs it, so it stays smooth on a Pi. The plugin fires `finished`
-	 * at the end of each pass; with several alerts the next one comes up then.
+	 * Roll: the text is split into pages that fit rollLines lines of the box. Each
+	 * page stays up long enough to read, then the next one drops in from the top
+	 * and pushes it out the bottom. After the last page, done() (the next alert).
+	 * Only short transitions on a small box, so it is light work even for a Pi.
 	 */
-	runMarqueeJQuery ($, marquee, loop, done) {
+	runRoll (box, loop, done) {
+		const run = this.rotation;
+		const source = box.querySelector(".roll-text");
+		if (!box.dataset.fullText) box.dataset.fullText = (source ? source.textContent : "").replace(/\s+/g, " ").trim();
+		const text = box.dataset.fullText;
+		const width = box.clientWidth;
+		if (!width) {
+			this.rotateTimer = setTimeout(() => {
+				if (run === this.rotation) this.runRoll(box, loop, done);
+			}, 1000);
+			return;
+		}
+		const pages = this.rollPages(box, text);
+		this.log(`roll: ${pages.length} page(s) of ${this.config.rollLines} line(s)`);
+		box.querySelectorAll(".roll-page").forEach((el) => el.remove());
+		const makePage = (t) => {
+			const el = document.createElement("div");
+			el.className = "roll-page";
+			el.textContent = t;
+			box.appendChild(el);
+			return el;
+		};
+		let current = makePage(pages[0]);
+		let index = 0;
+		this.rolling = true;
+		const holdFor = (t) => {
+			if (this.config.rollPageTime > 0) return this.config.rollPageTime;
+			const words = t.split(" ").length;
+			return Math.max(4000, (words / 3) * 1000);
+		};
+		const step = () => {
+			if (run !== this.rotation || !this.rolling) return;
+			const nextIndex = index + 1;
+			if (nextIndex >= pages.length && !loop) {
+				this.rolling = false;
+				done();
+				return;
+			}
+			if (pages.length === 1) {
+				// A single page that fits: nothing to roll; just keep it up.
+				this.rotateTimer = setTimeout(step, holdFor(pages[0]));
+				return;
+			}
+			index = nextIndex % pages.length;
+			const incoming = makePage(pages[index]);
+			incoming.classList.add("above");
+			const outgoing = current;
+			void incoming.offsetHeight; // let it start from above the box
+			incoming.classList.remove("above");
+			outgoing.classList.add("below");
+			current = incoming;
+			setTimeout(() => outgoing.remove(), this.config.rollSpeed + 100);
+			this.rotateTimer = setTimeout(step, this.config.rollSpeed + holdFor(pages[index]));
+		};
+		this.rotateTimer = setTimeout(step, holdFor(pages[0]));
+	},
+
+	/** Splits text into pages that each fit rollLines lines of box, at word boundaries. */
+	rollPages (box, text) {
+		const probe = document.createElement("div");
+		probe.className = "roll-page roll-probe";
+		box.appendChild(probe);
+		const lineHeight = parseFloat(getComputedStyle(probe).lineHeight) || parseFloat(getComputedStyle(probe).fontSize) * 1.25;
+		const maxHeight = lineHeight * Math.max(1, this.config.rollLines) + 1;
+		const height = Math.ceil(lineHeight * Math.max(1, this.config.rollLines));
+		box.style.height = `${height}px`;
+		box.style.setProperty("--noaa-roll-height", `${height}px`);
+		box.style.setProperty("--noaa-roll-speed", `${this.config.rollSpeed}ms`);
+		const pages = [];
+		let page = [];
+		for (const word of text.split(" ")) {
+			probe.textContent = page.concat(word).join(" ");
+			if (probe.scrollHeight > maxHeight && page.length) {
+				pages.push(page.join(" "));
+				page = [word];
+			} else {
+				page.push(word);
+			}
+		}
+		if (page.length) pages.push(page.join(" "));
+		probe.remove();
+		return pages.length ? pages : [""];
+	},
+
+	/**
+	 * One plain CSS animation from just past the right edge until the end of the
+	 * text has left the left edge, at marqueeSpeed px/s, like the original module's
+	 * marquee (which ran fine on a Pi), but over the whole text. The next alert
+	 * comes up on the animation's own `animationend`. Loops when it's the only alert.
+	 */
+	runMarqueeCss (marquee, loop, done) {
 		const run = this.rotation;
 		const box = marquee.parentElement;
-		if (!box.clientWidth || !marquee.scrollWidth) {
+		const boxWidth = box.clientWidth;
+		const textWidth = marquee.scrollWidth;
+		if (!boxWidth || !textWidth) {
 			// Not laid out yet (module hidden or still fading in): try again shortly.
 			this.rotateTimer = setTimeout(() => {
-				if (run === this.rotation) this.runMarqueeJQuery($, marquee, loop, done);
+				if (run === this.rotation) this.runMarqueeCss(marquee, loop, done);
 			}, 1000);
 			return;
 		}
 		const speed = Math.max(Number(this.config.marqueeSpeed) || 35, 1);
-		const seconds = (box.clientWidth + marquee.scrollWidth) / speed;
-		this.log(`jQuery.Marquee: ${marquee.scrollWidth}px of text across ${box.clientWidth}px, about ${seconds.toFixed(1)}s`);
-		const $box = $(box);
-		this.$marquee = $box;
+		const seconds = (boxWidth + textWidth) / speed;
+		this.log(`CSS marquee: ${textWidth}px of text across ${boxWidth}px, about ${seconds.toFixed(1)}s`);
+		marquee.style.setProperty("--noaa-from", `${boxWidth}px`);
+		marquee.style.setProperty("--noaa-to", `${-textWidth}px`);
+		marquee.style.setProperty("--noaa-duration", `${seconds.toFixed(2)}s`);
+		marquee.style.setProperty("--noaa-iterations", loop ? "infinite" : "1");
+		marquee.classList.remove("scrolling");
+		void marquee.offsetWidth; // restart the animation from the beginning
 		let finished = false;
 		const finish = () => {
-			if (finished || run !== this.rotation || this.$marquee !== $box) return;
+			if (finished || run !== this.rotation) return;
 			finished = true;
 			clearTimeout(this.rotateTimer);
 			this.cancelMarquee();
 			done();
 		};
-		if (!loop) $box.one("finished", finish);
-		$box.marquee({
-			speed,
-			delayBeforeStart: 0,
-			direction: "left",
-			duplicated: false,
-			startVisible: false,
-			allowCss3Support: true,
-			css3easing: "linear",
-			pauseOnHover: false
-		});
+		const onEnd = (e) => {
+			if (e.target === marquee) finish();
+		};
+		marquee.addEventListener("animationend", onEnd);
+		this.cssMarquee = { el: marquee, onEnd };
+		marquee.classList.add("scrolling");
 		if (loop) return;
 		// Guard against a page that has stopped drawing altogether: move on only after
 		// the text hasn't moved at all for a whole pass. A slow page still moves it,
 		// so a pass is never cut short.
-		const wrapper = box.querySelector(".js-marquee-wrapper");
 		let lastPos = null;
 		let stalledSince = performance.now();
 		const watch = () => {
 			if (finished || run !== this.rotation) return;
-			const pos = wrapper ? wrapper.getBoundingClientRect().left : 0;
+			const pos = marquee.getBoundingClientRect().left;
 			if (pos !== lastPos) {
 				lastPos = pos;
 				stalledSince = performance.now();
@@ -328,15 +417,14 @@ Module.register("MMM-NOAAAlerts", {
 			alerts: this.alertElements().length,
 			showing: active ? `${this.activeItem + 1}: ${(active.querySelector(".event") || active).textContent.trim()}` : "none",
 			alertDisplay: active ? getComputedStyle(active).display : null,
-			mode: this.$marquee ? "jquery" : (this.marqueeFrame ? "js" : "idle"),
-			jquery: Boolean(window.NOAAjQuery),
+			mode: this.rolling ? "roll" : (this.cssMarquee ? "css" : (this.marqueeFrame ? "js" : "idle")),
 			marquee: mq ? {
-				transform: (root.querySelector(".js-marquee-wrapper") && getComputedStyle(root.querySelector(".js-marquee-wrapper")).transform) || mq.style.transform,
+				transform: getComputedStyle(mq).transform,
 				text: mq.scrollWidth,
 				box: mq.parentElement.clientWidth
 			} : null,
 			framesPerSecond: Math.round(frames / 30),
-			codeVersion: "jquery-1"
+			codeVersion: "roll-2"
 		});
 	},
 

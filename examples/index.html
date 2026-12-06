@@ -6,9 +6,6 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;700&display=swap">
 <link rel="stylesheet" href="../MMM-NOAAAlerts.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/nunjucks/3.2.4/nunjucks.min.js"></script>
-<script src="../node_modules/jquery/dist/jquery.min.js"></script>
-<script src="../node_modules/jquery.marquee/jquery.marquee.min.js"></script>
-<script src="../noaa-jquery.js"></script>
 <script src="../noaa-colors.js"></script>
 <style>
   /* The parts of MagicMirror's main.css these modules rely on. */
@@ -48,9 +45,10 @@
     <label><input type="radio" name="speed" value="80"> 80</label>
     <label><input type="radio" name="speed" value="300"> 300 (fast check)</label>
   </fieldset>
-  <fieldset><legend>marqueeMode</legend>
-    <label><input type="radio" name="mode" value="jquery" checked> jquery</label>
-    <label><input type="radio" name="mode" value="js"> js</label>
+  <fieldset><legend>Long text</legend>
+    <label><input type="radio" name="mode" value="roll" checked> roll (showAsRoll)</label>
+    <label><input type="radio" name="mode" value="css"> marquee, css</label>
+    <label><input type="radio" name="mode" value="js"> marquee, js</label>
   </fieldset>
   <fieldset><legend>colorHeadline</legend>
     <label><input type="checkbox" id="colorHeadline"> on</label>
@@ -84,12 +82,12 @@ const A = {
     description: "Areas of black ice are possible tonight as wet roads freeze.", instruction: "" }
 };
 const SCENARIOS = [
-  { title: "Your mirror right now: one Minor alert, marquee on", note: "Before: grey, because only Severe and Moderate had colors, and hidden for the first rotateInterval. Now: NWS green from the start, scrolling end to end on a loop.",
+  { title: "Your mirror right now: one Minor alert", note: "Before: grey, because only Severe and Moderate had colors, and hidden for the first rotateInterval. Now: NWS green from the start, scrolling end to end on a loop.",
     alerts: [A.coastal], config: { showAsMarquee: true, rotateInterval: 30000 } },
-  { title: "Several alerts, marquee on", note: "Each alert scrolls all the way off before the next one comes up (marqueeDelay after it), however long its text is. The Winter Storm Warning has the long text.",
+  { title: "Several alerts", note: "Roll (default): the event name stays on top; the headline and description roll underneath, two lines at a time, and the next alert comes after the last page. With css or js, each alert scrolls all the way off before the next one (marqueeDelay after it). The Winter Storm Warning has the long text.",
     alerts: [A.tornado, A.winter, A.wind, A.freeze], config: { showAsMarquee: true } },
-  { title: "Several alerts, marquee off (rotateInterval 4 s for the demo)", note: "The description is clamped to two lines; each alert stays up for rotateInterval.",
-    alerts: [A.sws, A.tornado, A.coastal, A.freeze], config: { showAsMarquee: false, rotateInterval: 4000, showInstruction: true } },
+  { title: "Several alerts, roll and marquee off (rotateInterval 4 s for the demo)", note: "The description is clamped to two lines; each alert stays up for rotateInterval.",
+    alerts: [A.sws, A.tornado, A.coastal, A.freeze], config: { showAsRoll: false, showAsMarquee: false, rotateInterval: 4000, showInstruction: true } },
   { title: "No alerts, showNoAlertText: true", note: "", alerts: [], config: { showNoAlertText: true } }
 ];
 
@@ -104,7 +102,7 @@ const instances = [];
 function makeInstance (id, configOverrides) {
   const m = Object.assign(Object.create(null), DEF, {
     name: "MMM-NOAAAlerts", identifier: id, data: {},
-    config: Object.assign({}, DEF.defaults, globalConfig(), configOverrides),
+    config: Object.assign({}, DEF.defaults, globalConfig(), configOverrides, { showAsRoll: globalConfig().showAsRoll && configOverrides.showAsRoll !== false }),
     file: (f) => `../${f}`,
     sendSocketNotification () {},
     updateDom () {
@@ -120,7 +118,8 @@ function globalConfig () {
     colorBy: document.querySelector("input[name=colorBy]:checked").value,
     marqueeSpeed: Number(document.querySelector("input[name=speed]:checked").value),
     colorHeadline: document.getElementById("colorHeadline").checked,
-    marqueeMode: document.querySelector("input[name=mode]:checked").value,
+    showAsRoll: document.querySelector("input[name=mode]:checked").value === "roll",
+    marqueeMode: document.querySelector("input[name=mode]:checked").value === "js" ? "js" : "css",
     debug: true
   };
 }
@@ -165,7 +164,7 @@ async function liveData () {
     // Same filtering as node_helper.js processJSON.
     const alerts = (json.features || []).map((f) => f.properties).filter((p) => p.status === "Actual")
       .map((p) => ({ headline: p.headline, event: p.event, description: p.description, instruction: p.instruction, certainty: p.certainty, severity: p.severity, status: p.status }));
-    current = [{ title: `Live NOAA: ${alerts.length} active alert(s) for Fairfield, CT, marquee on`, note: "Fetched just now from api.weather.gov.", alerts, config: { showAsMarquee: true, showNoAlertText: true } }, ...SCENARIOS];
+    current = [{ title: `Live NOAA: ${alerts.length} active alert(s) for Fairfield, CT`, note: "Fetched just now from api.weather.gov.", alerts, config: { showAsMarquee: true, showNoAlertText: true } }, ...SCENARIOS];
     build(current);
     btn.textContent = "Reload live NOAA alerts";
   } catch (e) {

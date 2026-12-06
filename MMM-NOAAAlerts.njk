@@ -2,11 +2,25 @@
 <div id="NOAA_Alert" class="NOAA_Alert{% if config.colorHeadline %} color-headline{% endif %}">
   {% for alert in APIData.alerts %}
     <div class="alert {{ 'active' if loop.first else 'inactive' }} {{ alert.severity or 'Unknown' }}" data-index="{{ loop.index0 }}"{% if alert.color %} style="--noaa-color: {{ alert.color }}"{% endif %}>
-      <div class="title">
+      {% set rollHead = config.showAsRoll and config.rollHeadline %}
+      <div class="title{% if rollHead %} event-only{% endif %}">
         <span class="event">{{ alert.event }}</span>
+        {%- if not rollHead %}
         <span class="headline">{{ alert.headline }}</span>
+        {%- endif %}
       </div>
-      {% if config.showAsMarquee %}
+      {% if config.showAsRoll %}
+        {% if rollHead or config.showDescription or config.showInstruction %}
+        <div class="rollBox">
+          <div class="roll-text">
+            {%- if rollHead %}{{ alert.headline }}{% if (config.showDescription and alert.descriptionLine) or (config.showInstruction and alert.instructionLine) %} &nbsp;·&nbsp; {% endif %}{% endif -%}
+            {%- if config.showDescription %}{{ alert.descriptionLine }}{% endif -%}
+            {%- if config.showDescription and config.showInstruction and alert.instructionLine %} &nbsp;·&nbsp; {% endif -%}
+            {%- if config.showInstruction %}{{ alert.instructionLine }}{% endif -%}
+          </div>
+        </div>
+        {% endif %}
+      {% elif config.showAsMarquee %}
         {% if config.showDescription or config.showInstruction %}
         <div class="marqueeBox">
           <div class="marquee">
