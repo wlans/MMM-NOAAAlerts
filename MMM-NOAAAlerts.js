@@ -21,7 +21,7 @@ Module.register("MMM-NOAAAlerts", {
 		// Scroll the description/instruction across instead of clamping it to two lines.
 		// With several alerts, the next one comes up only after the text has scrolled all the way off.
 		showAsMarquee: false,
-		marqueeSpeed: 80, // pixels per second
+		marqueeSpeed: 35, // pixels per second
 		marqueeDelay: 2000, // ms to wait after a scroll finishes before the next alert
 		// "event": the NWS's own color for each alert type (as on weather.gov's map),
 		//          falling back to severity for types it doesn't know.
@@ -164,7 +164,7 @@ Module.register("MMM-NOAAAlerts", {
 			}, 1000);
 			return;
 		}
-		const speed = Math.max(Number(this.config.marqueeSpeed) || 80, 1);
+		const speed = Math.max(Number(this.config.marqueeSpeed) || 35, 1);
 		const seconds = (boxWidth + textWidth) / speed;
 		this.log(`scrolling ${textWidth}px of text across ${boxWidth}px, about ${seconds.toFixed(1)}s`);
 		let pos = boxWidth;
