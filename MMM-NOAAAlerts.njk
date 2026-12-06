@@ -1,35 +1,34 @@
-<div id="NOAA_Alert" class="MMM-NOAAAlerts">
-  {% if APIData.alerts and APIData.alerts.length > 0 %}
-    {% for alert in APIData.alerts %}
-      <div class="alert {% if loop.index0 == 0 %}active{% else %}inactive{% endif %} {% if alert.severity %}{{ alert.severity }}{% endif %}">
-        <div class="title">
-          <span class="event">{{ alert.event }}</span>:
-          <span class="headline">{{ alert.headline }}</span>
-        </div>
-        {% if config.showAsMarquee %}
-          <div class="marqueeBox">
-            <div class="marquee">
-              {% if config.showDescription %}
-                {{ alert.description }}
-              {% endif %}
-              {% if config.showInstruction %}
-                {{ alert.instruction }}
-              {% endif %}
-            </div>
-          </div>
-        {% else %}
-          {% if config.showDescription %}
-            <div class="description">{{ alert.description }}</div>
-          {% endif %}
-          {% if config.showInstruction %}
-            <div class="instruction">{{ alert.instruction }}</div>
-          {% endif %}
-        {% endif %}
+{% if APIData.alerts and APIData.alerts.length > 0 %}
+<div id="NOAA_Alert" class="NOAA_Alert{% if config.colorHeadline %} color-headline{% endif %}">
+  {% for alert in APIData.alerts %}
+    <div class="alert {{ 'active' if loop.first else 'inactive' }} {{ alert.severity or 'Unknown' }}" data-index="{{ loop.index0 }}"{% if alert.color %} style="--noaa-color: {{ alert.color }}"{% endif %}>
+      <div class="title">
+        <span class="event">{{ alert.event }}</span>
+        <span class="headline">{{ alert.headline }}</span>
       </div>
-    {% endfor %}
-  {% else %}
-    <div class="alert no-alert">
-      {{ config.noAlertText }}
+      {% if config.showAsMarquee %}
+        {% if config.showDescription or config.showInstruction %}
+        <div class="marqueeBox">
+          <div class="marquee">
+            {%- if config.showDescription %}{{ alert.descriptionLine }}{% endif -%}
+            {%- if config.showDescription and config.showInstruction and alert.instructionLine %} &nbsp;·&nbsp; {% endif -%}
+            {%- if config.showInstruction %}{{ alert.instructionLine }}{% endif -%}
+          </div>
+        </div>
+        {% endif %}
+      {% else %}
+        {% if config.showDescription %}
+          <div class="description">{{ alert.description }}</div>
+        {% endif %}
+        {% if config.showInstruction and alert.instruction %}
+          <div class="instruction">{{ alert.instruction }}</div>
+        {% endif %}
+      {% endif %}
     </div>
-  {% endif %}
+  {% endfor %}
 </div>
+{% elif config.showNoAlertText %}
+<div id="NOAA_Alert" class="NOAA_Alert">
+  <div class="alert no-alert active">{{ config.noAlertText }}</div>
+</div>
+{% endif %}

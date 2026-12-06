@@ -50,6 +50,17 @@ Below is an example configuration. Note that the new `marqueeDelay` option (defa
 
 ---
 
+## Examples
+
+To see every color and the marquee/rotation behaviour with mock data (and optionally live NOAA data):
+
+```
+cd MMM-NOAAAlerts
+python3 -m http.server 8767
+```
+
+then open http://localhost:8767/examples/
+
 ## NOAA API Information
 
 NOAA provides a [free API](https://www.weather.gov/documentation/services-web-api) to retrieve weather alerts, which this module uses. No registration is required.
@@ -82,6 +93,12 @@ There are multiple ways to set the forecast area. NOAA offers extensive document
 | `noAlertText`    | `'There are no active weather alerts in this area'`              | Text to display when no alerts are available and `showNoAlertText` is enabled.                                                 |
 | `showAsMarquee`  | `false`                                                          | When true, the alert's description and instructions will scroll (marquee effect) from left-to-right.                          |
 | `marqueeDelay`   | `2000` (ms)                                                      | **New Option:** Delay after a full marquee scroll before advancing to the next alert. Only used if `showAsMarquee` is enabled.     |
+| `marqueeSpeed`   | `80` (px/s)                                                      | Scroll speed of the marquee. Long descriptions take longer; the next alert waits until the whole text has scrolled off. |
+| `colorBy`        | `"event"`                                                        | `"event"`: the NWS's own color for each alert type, as on the weather.gov warnings map (falls back to severity for unknown types). `"severity"`: Extreme magenta, Severe red, Moderate orange, Minor yellow, Unknown grey. `"none"`: no color. |
+| `eventColors`    | `{}`                                                             | Override or add event colors, e.g. `{ "Coastal Flood Advisory": "#7CFC00" }`. |
+| `severityColors` | `{}`                                                             | Override severity colors, e.g. `{ Minor: "#FFFF00" }`. |
+| `minLuminance`   | `0.12`                                                           | Lightens very dark NWS colors (e.g. Freeze Warning's dark slate blue) so they read on a black mirror. `0` turns this off. |
+| `colorHeadline`  | `false`                                                          | Also color the headline, not just the event name. |
 | `debug`          | `false`                                                          | When true, outputs additional debugging information to the console.                                                         |
 
 ---

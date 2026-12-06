@@ -2,7 +2,7 @@
   margin: 0;
 }
 
-#NOAA_Alert {
+.MMM-NOAAAlerts .NOAA_Alert {
   font-size: medium;
   display: block;
   width: 100%;
@@ -10,47 +10,50 @@
   margin: 0;
 }
 
-#NOAA_Alert .alert {
+.MMM-NOAAAlerts .alert {
   overflow: hidden;
+  /* Set per alert by the module (NWS event color or severity color). */
+  --noaa-color: #ccc;
 }
 
-#NOAA_Alert .inactive {
+.MMM-NOAAAlerts .alert.inactive {
   display: none;
 }
 
-#NOAA_Alert .active {
+.MMM-NOAAAlerts .alert.active {
   display: block;
+  animation: noaa-fade-in 0.8s ease-out;
 }
 
-#NOAA_Alert .Severe {
-  color: red;
-}
-
-#NOAA_Alert .Moderate {
-  color: yellow;
-}
-
-#NOAA_Alert .title {
+.MMM-NOAAAlerts .title {
   text-align: center;
 }
 
-#NOAA_Alert .event {
+.MMM-NOAAAlerts .event {
+  color: var(--noaa-color);
   font-weight: bold;
   display: inline;
 }
 
-#NOAA_Alert .headline {
-  color: #ccc;
-  display: inline;
-  text-overflow: ellipsis;
-  overflow: hidden;
+.MMM-NOAAAlerts .event::after {
+  content: ":";
+  color: #999;
+  font-weight: normal;
 }
 
-#NOAA_Alert .description,
-#NOAA_Alert .instruction {
+.MMM-NOAAAlerts .headline {
+  color: #ccc;
+  display: inline;
+}
+
+.MMM-NOAAAlerts .color-headline .headline {
+  color: var(--noaa-color);
+}
+
+.MMM-NOAAAlerts .description,
+.MMM-NOAAAlerts .instruction {
   font-size: small;
   color: #999;
-  text-overflow: ellipsis;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -58,61 +61,35 @@
   white-space: normal;
 }
 
-/* Marquee-related CSS */
-#NOAA_Alert .marqueeBox {
-  width: 60%;
-  overflow: hidden;
-  display: inline-flex;
+.MMM-NOAAAlerts .no-alert {
+  color: #999;
+  text-align: center;
 }
 
-#NOAA_Alert .marquee {
+/* Marquee: the module measures the text and scrolls all of it past at an
+ * even speed (Web Animations API), and the next alert waits until it has gone
+ * off the left edge. Until then the text waits just off the right edge. */
+.MMM-NOAAAlerts .marqueeBox {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.MMM-NOAAAlerts .marquee {
   font-size: small;
   color: #999;
   display: inline-block;
-  clear: left;
-  width: 100%;
   white-space: nowrap;
-  text-align: center;
-  -moz-transform: translateX(100%);
-  -webkit-transform: translateX(100%);
-  transform: translateX(100%);
-  -moz-animation: scroll-left 30s linear infinite;
-  -webkit-animation: scroll-left 30s linear infinite;
-  animation: scroll-left 30s linear infinite;
+  transform: translateX(100vw);
+  will-change: transform;
 }
 
-#NOAA_Alert .alert {
-  transition: opacity 1s ease-in-out; /* Smooth fade in/out */
-  opacity: 0;
-}
+@keyframes noaa-fade-in {
+  from {
+    opacity: 0;
+  }
 
-#NOAA_Alert .alert.active {
-  opacity: 1; /* Show only active alert */
-}
-
-@-moz-keyframes scroll-left {
-  0% {
-    -moz-transform: translateX(100%);
-  }
-  100% {
-    -moz-transform: translateX(-100%);
-  }
-}
-
-@-webkit-keyframes scroll-left {
-  0% {
-    -webkit-transform: translateX(100%);
-  }
-  100% {
-    -webkit-transform: translateX(-100%);
-  }
-}
-
-@keyframes scroll-left {
-  0% {
-    transform: translateX(100%);
-  }
-  100% {
-    transform: translateX(-100%);
+  to {
+    opacity: 1;
   }
 }

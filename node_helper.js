@@ -47,8 +47,12 @@ module.exports = NodeHelper.create({
 				});
 
 				response.on('end', () => {
-					this.processJSON(JSON.parse(data)); 
-					this.sendSocketNotification(NOAA_ALERTS_FETCH_MESSAGE, this.jsonBlob);
+					try {
+						this.processJSON(JSON.parse(data));
+						this.sendSocketNotification(NOAA_ALERTS_FETCH_MESSAGE, this.jsonBlob);
+					} catch (error) {
+						Log.log(this.name + " ERROR reading NOAA response (HTTP " + response.statusCode + "): " + error);
+					}
 				})
 			});
 
@@ -68,7 +72,7 @@ module.exports = NodeHelper.create({
 		this.jsonBlob = JSON.parse('{"alerts": []}');
 		var jsonAlerts = this.jsonBlob.alerts;
 		var alCount = 0;
-		json.features.forEach(feature => {
+		(json.features || []).forEach(feature => {
             var prop = feature.properties;
             if (prop.status === "Actual")
             {
@@ -76,7 +80,7 @@ module.exports = NodeHelper.create({
                     headline: prop.headline,
                     event: prop.event,
                     description: prop.description,
-                    instruction: prop.instructions,
+                    instruction: prop.instruction,
                     certainty: prop.certainty,
                     severity: prop.severity,
                     status: prop.status

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MMM-NOAAAlerts examples</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="../MMM-NOAAAlerts.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/nunjucks/3.2.4/nunjucks.min.js"></script>
+<script src="../noaa-colors.js"></script>
+<style>
+  /* The parts of MagicMirror's main.css these modules rely on. */
+  html, body { background: #000; color: #999; font-family: "Roboto Condensed", sans-serif; font-size: 20px; margin: 0; }
+  body { padding: 30px 40px 60px; }
+  header.mm { text-transform: uppercase; font-size: 15px; color: #999; border-bottom: 1px solid #666; padding-bottom: 5px; margin-bottom: 10px; line-height: 15px; }
+
+  /* Page chrome, not part of the module. */
+  h1 { color: #fff; font-weight: 300; font-size: 28px; margin: 0 0 6px; }
+  h2 { color: #ddd; font-weight: 300; font-size: 20px; margin: 40px 0 12px; }
+  .intro { max-width: 900px; color: #888; font-size: 15px; line-height: 1.5; margin-bottom: 18px; }
+  .controls { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 26px; font-size: 15px; }
+  .controls fieldset { border: 1px solid #333; border-radius: 6px; padding: 6px 12px; }
+  .controls legend { color: #ccc; padding: 0 4px; }
+  .controls label { margin-right: 10px; cursor: pointer; }
+  .controls button { background: #222; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  .panel { margin-bottom: 34px; max-width: 1100px; }
+  .panel .note { font-size: 13px; color: #555; margin-top: 6px; }
+  .status { font-size: 13px; color: #6a6; margin-top: 4px; min-height: 1.2em; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; font-size: 14px; }
+  .swatches div { display: flex; justify-content: space-between; gap: 8px; }
+  .swatches code { color: #555; }
+</style>
+</head>
+<body>
+<h1>MMM-NOAAAlerts: examples</h1>
+<p class="intro">Each panel runs the module's real <code>MMM-NOAAAlerts.js</code>, <code>.njk</code> template, <code>.css</code> and <code>noaa-colors.js</code>, with a small stand-in for MagicMirror and mock NOAA data. The switches change the config and restart every panel.</p>
+
+<div class="controls">
+  <fieldset><legend>colorBy</legend>
+    <label><input type="radio" name="colorBy" value="event" checked> event (NWS colors)</label>
+    <label><input type="radio" name="colorBy" value="severity"> severity</label>
+    <label><input type="radio" name="colorBy" value="none"> none</label>
+  </fieldset>
+  <fieldset><legend>marqueeSpeed (px/s)</legend>
+    <label><input type="radio" name="speed" value="40"> 40</label>
+    <label><input type="radio" name="speed" value="80" checked> 80</label>
+    <label><input type="radio" name="speed" value="300"> 300 (fast check)</label>
+  </fieldset>
+  <fieldset><legend>colorHeadline</legend>
+    <label><input type="checkbox" id="colorHeadline"> on</label>
+  </fieldset>
+  <fieldset><legend>Live data</legend>
+    <button id="live">Load today's NOAA alerts for Fairfield, CT</button>
+  </fieldset>
+</div>
+
+<div id="panels"></div>
+
+<h2>Every color (colorBy: "event")</h2>
+<div class="swatches" id="swatches"></div>
+
+<script>
+// ---------- mock NOAA data (shape node_helper.js sends) ----------
+const long = (s) => s + " " + "Stay tuned to local media for updates. Do not drive through flooded roadways. Secure loose outdoor objects. ".repeat(2);
+const A = {
+  coastal: { event: "Coastal Flood Advisory", severity: "Minor", headline: "Coastal Flood Advisory issued December 6 at 3:37AM EST until December 7 at 12:00PM EST by NWS Upton NY",
+    description: "* WHAT...Up to 1 1/2 foot of inundation above ground level expected in vulnerable areas near the waterfront and shoreline.\n\n* WHERE...In Connecticut, Southern Fairfield, Southern New Haven, Southern Middlesex and Southern New London Counties.\n\n* WHEN...From 6 AM to noon EST Monday.",
+    instruction: "Take the necessary actions to protect flood-prone property. If travel is required, do not drive around barricades or through water of unknown depth." },
+  tornado: { event: "Tornado Warning", severity: "Extreme", headline: "Tornado Warning issued December 6 at 4:12PM EST until 4:45PM EST by NWS Upton NY",
+    description: "At 412 PM EST, a severe thunderstorm capable of producing a tornado was located near Bridgeport, moving northeast at 35 mph.", instruction: "TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building." },
+  winter: { event: "Winter Storm Warning", severity: "Moderate", headline: "Winter Storm Warning issued December 6 at 2:00PM EST until December 8 at 7:00AM EST by NWS Upton NY",
+    description: long("* WHAT...Heavy snow expected. Total snow accumulations of 8 to 12 inches. Winds gusting as high as 40 mph."), instruction: "Travel could be very difficult to impossible." },
+  wind: { event: "Wind Advisory", severity: "Moderate", headline: "Wind Advisory issued December 6 at 10:02AM EST until December 7 at 6:00AM EST by NWS Upton NY",
+    description: "* WHAT...Northwest winds 20 to 30 mph with gusts up to 50 mph.", instruction: "Use extra caution when driving, especially if operating a high profile vehicle." },
+  freeze: { event: "Freeze Warning", severity: "Moderate", headline: "Freeze Warning issued December 6 at 3:30PM EST until December 7 at 9:00AM EST by NWS Upton NY",
+    description: "* WHAT...Sub-freezing temperatures as low as 26 expected.", instruction: "Take steps now to protect tender plants from the cold." },
+  sws: { event: "Special Weather Statement", severity: "Moderate", headline: "Special Weather Statement issued December 6 at 1:15PM EST by NWS Upton NY",
+    description: "Areas of black ice are possible tonight as wet roads freeze.", instruction: "" }
+};
+const SCENARIOS = [
+  { title: "Your mirror right now: one Minor alert, marquee on", note: "Before: grey, because only Severe and Moderate had colors, and hidden for the first rotateInterval. Now: NWS green from the start, scrolling end to end on a loop.",
+    alerts: [A.coastal], config: { showAsMarquee: true, rotateInterval: 30000 } },
+  { title: "Several alerts, marquee on", note: "Each alert scrolls all the way off before the next one comes up (marqueeDelay after it), however long its text is. The Winter Storm Warning has the long text.",
+    alerts: [A.tornado, A.winter, A.wind, A.freeze], config: { showAsMarquee: true } },
+  { title: "Several alerts, marquee off (rotateInterval 4 s for the demo)", note: "The description is clamped to two lines; each alert stays up for rotateInterval.",
+    alerts: [A.sws, A.tornado, A.coastal, A.freeze], config: { showAsMarquee: false, rotateInterval: 4000, showInstruction: true } },
+  { title: "No alerts, showNoAlertText: true", note: "", alerts: [], config: { showNoAlertText: true } }
+];
+
+// ---------- a small stand-in for MagicMirror ----------
+const Log = { log: (...a) => console.log(...a) };
+let DEF = null;
+window.Module = { register: (name, def) => { DEF = def; } };
+const env = new nunjucks.Environment(null, { autoescape: true });
+let TEMPLATE = "";
+const instances = [];
+
+function makeInstance (id, configOverrides) {
+  const m = Object.assign(Object.create(null), DEF, {
+    name: "MMM-NOAAAlerts", identifier: id, data: {},
+    config: Object.assign({}, DEF.defaults, globalConfig(), configOverrides),
+    file: (f) => `../${f}`,
+    sendSocketNotification () {},
+    updateDom () {
+      document.querySelector(`#${id} .module-content`).innerHTML = env.renderString(TEMPLATE, this.getTemplateData());
+      return Promise.resolve();
+    }
+  });
+  return m;
+}
+
+function globalConfig () {
+  return {
+    colorBy: document.querySelector("input[name=colorBy]:checked").value,
+    marqueeSpeed: Number(document.querySelector("input[name=speed]:checked").value),
+    colorHeadline: document.getElementById("colorHeadline").checked,
+    debug: true
+  };
+}
+
+function build (scenarios) {
+  instances.forEach((m) => m.stopRotation());
+  instances.length = 0;
+  const host = document.getElementById("panels");
+  host.innerHTML = "";
+  scenarios.forEach((s, i) => {
+    const id = `module_${i}_MMM-NOAAAlerts`;
+    host.insertAdjacentHTML("beforeend", `<div class="panel"><header class="mm">${s.title}</header>
+      <div id="${id}" class="module MMM-NOAAAlerts"><div class="module-content"></div></div>
+      <div class="status" id="${id}-status"></div><div class="note">${s.note}</div></div>`);
+    const m = makeInstance(id, s.config);
+    // Report what the real code is doing, so the "wait for the end" behaviour is visible.
+    const origShow = m.showAlert;
+    m.showAlert = function (n) {
+      origShow.call(this, n);
+      const st = document.getElementById(`${id}-status`);
+      const el = this.alertElements()[this.activeItem];
+      if (st && el) st.textContent = `showing ${this.activeItem + 1} of ${this.alertElements().length}: ${el.querySelector(".event").textContent} · color ${getComputedStyle(el.querySelector(".event")).color} · ${new Date().toLocaleTimeString()}`;
+    };
+    instances.push(m);
+    m.socketNotificationReceived("FETCH_NOAA_ALERTS", { alerts: s.alerts.map((a) => ({ ...a, status: "Actual" })), alertCount: s.alerts.length });
+  });
+}
+
+function swatches () {
+  document.getElementById("swatches").innerHTML = Object.keys(NOAAAlertColors.EVENT).map((ev) => {
+    const c = NOAAAlertColors.colorFor({ event: ev }, {});
+    return `<div><span style="color:${c};font-weight:bold">${ev}</span><code>${c}</code></div>`;
+  }).join("");
+}
+
+let current = SCENARIOS;
+async function liveData () {
+  const btn = document.getElementById("live");
+  btn.textContent = "Loading…";
+  try {
+    const json = await fetch("https://api.weather.gov/alerts/active?point=41.174610,-73.240772").then((r) => r.json());
+    // Same filtering as node_helper.js processJSON.
+    const alerts = (json.features || []).map((f) => f.properties).filter((p) => p.status === "Actual")
+      .map((p) => ({ headline: p.headline, event: p.event, description: p.description, instruction: p.instruction, certainty: p.certainty, severity: p.severity, status: p.status }));
+    current = [{ title: `Live NOAA: ${alerts.length} active alert(s) for Fairfield, CT, marquee on`, note: "Fetched just now from api.weather.gov.", alerts, config: { showAsMarquee: true, showNoAlertText: true } }, ...SCENARIOS];
+    build(current);
+    btn.textContent = "Reload live NOAA alerts";
+  } catch (e) {
+    btn.textContent = `Failed: ${e.message}`;
+  }
+}
+
+(async () => {
+  const [js, tpl] = await Promise.all([fetch("../MMM-NOAAAlerts.js").then((r) => r.text()), fetch("../MMM-NOAAAlerts.njk").then((r) => r.text())]);
+  TEMPLATE = tpl;
+  new Function(js)(); // runs Module.register(...)
+  build(current);
+  swatches();
+  document.querySelectorAll(".controls input").forEach((i) => i.addEventListener("change", () => build(current)));
+  document.getElementById("live").addEventListener("click", liveData);
+})();
+</script>
+</body>
+</html>
