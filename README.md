@@ -50,6 +50,17 @@ Below is an example configuration. Note that the new `marqueeDelay` option (defa
 
 ---
 
+## Updating
+
+After `git pull`, run `npm install` in the module folder: the marquee uses jQuery and jQuery.Marquee from `node_modules`.
+
+```
+cd ~/MagicMirror/modules/MMM-NOAAAlerts
+git pull
+npm install
+pm2 restart all
+```
+
 ## Examples
 
 To see every color and the marquee/rotation behaviour with mock data (and optionally live NOAA data):
@@ -94,6 +105,7 @@ There are multiple ways to set the forecast area. NOAA offers extensive document
 | `showAsMarquee`  | `false`                                                          | When true, the alert's description and instructions will scroll (marquee effect) from left-to-right.                          |
 | `marqueeDelay`   | `2000` (ms)                                                      | **New Option:** Delay after a full marquee scroll before advancing to the next alert. Only used if `showAsMarquee` is enabled.     |
 | `marqueeSpeed`   | `35` (px/s)                                                      | Scroll speed of the marquee. Long descriptions take longer; the next alert waits until the whole text has scrolled off. |
+| `marqueeMode`    | `"jquery"`                                                       | `"jquery"`: scroll with [jQuery.Marquee](https://github.com/aamirafridi/jQuery.Marquee), a CSS animation the browser runs on its own, smooth even on a Raspberry Pi. `"js"`: move the text frame by frame from JavaScript. If jQuery didn't load (no `npm install`), the module falls back to `"js"`. |
 | `colorBy`        | `"event"`                                                        | `"event"`: the NWS's own color for each alert type, as on the weather.gov warnings map (falls back to severity for unknown types). `"severity"`: Extreme magenta, Severe red, Moderate orange, Minor yellow, Unknown grey. `"none"`: no color. |
 | `eventColors`    | `{}`                                                             | Override or add event colors, e.g. `{ "Coastal Flood Advisory": "#7CFC00" }`. |
 | `severityColors` | `{}`                                                             | Override severity colors, e.g. `{ Minor: "#FFFF00" }`. |

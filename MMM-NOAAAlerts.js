@@ -23,6 +23,9 @@ Module.register("MMM-NOAAAlerts", {
 		showAsMarquee: false,
 		marqueeSpeed: 35, // pixels per second
 		marqueeDelay: 2000, // ms to wait after a scroll finishes before the next alert
+		// "jquery": jQuery.Marquee, a CSS animation the browser runs on its own (smooth on a Pi).
+		// "js": move the text frame by frame from JavaScript (fallback if jQuery didn't load).
+		marqueeMode: "jquery",
 		// "event": the NWS's own color for each alert type (as on weather.gov's map),
 		//          falling back to severity for types it doesn't know.
 		// "severity": by NOAA severity (Extreme, Severe, Moderate, Minor, Unknown).
@@ -40,7 +43,12 @@ Module.register("MMM-NOAAAlerts", {
 	rotation: 0, // bumps on every (re)start so stale timers/listeners do nothing
 
 	getScripts () {
-		return [this.file("noaa-colors.js")];
+		return [
+			this.file("node_modules/jquery/dist/jquery.min.js"),
+			this.file("node_modules/jquery.marquee/jquery.marquee.min.js"),
+			this.file("noaa-jquery.js"),
+			this.file("noaa-colors.js")
+		];
 	},
 
 	getStyles () {
@@ -103,6 +111,21 @@ Module.register("MMM-NOAAAlerts", {
 	cancelMarquee () {
 		if (this.marqueeFrame) cancelAnimationFrame(this.marqueeFrame);
 		this.marqueeFrame = null;
+		if (this.$marquee) {
+			const $box = this.$marquee;
+			this.$marquee = null;
+			// The plugin adds a <style> with its keyframes for every run; remove it with the marquee.
+			const wrapper = $box[0].querySelector(".js-marquee-wrapper");
+			const name = wrapper && wrapper.style.animationName;
+			try {
+				$box.marquee("destroy");
+			} catch (e) { /* already gone */ }
+			if (name) {
+				document.querySelectorAll("head style").forEach((st) => {
+					if (st.textContent.includes(name)) st.remove();
+				});
+			}
+		}
 	},
 
 	startRotation () {
@@ -153,6 +176,79 @@ Module.register("MMM-NOAAAlerts", {
 	 * device scrolls a little slower but never skips text.
 	 */
 	runMarquee (marquee, loop, done) {
+		const $ = window.NOAAjQuery;
+		if (this.config.marqueeMode !== "js" && $ && $.fn.marquee) {
+			this.runMarqueeJQuery($, marquee, loop, done);
+		} else {
+			if (this.config.marqueeMode !== "js") this.log("jQuery.Marquee not loaded (run npm install in the module folder); using the JS scroller");
+			this.runMarqueeJs(marquee, loop, done);
+		}
+	},
+
+	/**
+	 * jQuery.Marquee: one CSS animation from just past the right edge until the
+	 * end of the text has left the left edge, at marqueeSpeed px/s. The browser's
+	 * compositor runs it, so it stays smooth on a Pi. The plugin fires `finished`
+	 * at the end of each pass; with several alerts the next one comes up then.
+	 */
+	runMarqueeJQuery ($, marquee, loop, done) {
+		const run = this.rotation;
+		const box = marquee.parentElement;
+		if (!box.clientWidth || !marquee.scrollWidth) {
+			// Not laid out yet (module hidden or still fading in): try again shortly.
+			this.rotateTimer = setTimeout(() => {
+				if (run === this.rotation) this.runMarqueeJQuery($, marquee, loop, done);
+			}, 1000);
+			return;
+		}
+		const speed = Math.max(Number(this.config.marqueeSpeed) || 35, 1);
+		const seconds = (box.clientWidth + marquee.scrollWidth) / speed;
+		this.log(`jQuery.Marquee: ${marquee.scrollWidth}px of text across ${box.clientWidth}px, about ${seconds.toFixed(1)}s`);
+		const $box = $(box);
+		this.$marquee = $box;
+		let finished = false;
+		const finish = () => {
+			if (finished || run !== this.rotation || this.$marquee !== $box) return;
+			finished = true;
+			clearTimeout(this.rotateTimer);
+			this.cancelMarquee();
+			done();
+		};
+		if (!loop) $box.one("finished", finish);
+		$box.marquee({
+			speed,
+			delayBeforeStart: 0,
+			direction: "left",
+			duplicated: false,
+			startVisible: false,
+			allowCss3Support: true,
+			css3easing: "linear",
+			pauseOnHover: false
+		});
+		if (loop) return;
+		// Guard against a page that has stopped drawing altogether: move on only after
+		// the text hasn't moved at all for a whole pass. A slow page still moves it,
+		// so a pass is never cut short.
+		const wrapper = box.querySelector(".js-marquee-wrapper");
+		let lastPos = null;
+		let stalledSince = performance.now();
+		const watch = () => {
+			if (finished || run !== this.rotation) return;
+			const pos = wrapper ? wrapper.getBoundingClientRect().left : 0;
+			if (pos !== lastPos) {
+				lastPos = pos;
+				stalledSince = performance.now();
+			} else if (performance.now() - stalledSince > seconds * 1000 + 10000) {
+				this.log("marquee made no progress; moving on");
+				finish();
+				return;
+			}
+			this.rotateTimer = setTimeout(watch, 1000);
+		};
+		this.rotateTimer = setTimeout(watch, 1000);
+	},
+
+	runMarqueeJs (marquee, loop, done) {
 		const run = this.rotation;
 		const box = marquee.parentElement;
 		const boxWidth = box.clientWidth;
@@ -160,7 +256,7 @@ Module.register("MMM-NOAAAlerts", {
 		if (!boxWidth || !textWidth) {
 			// Not laid out yet (module hidden or still fading in): try again shortly.
 			this.rotateTimer = setTimeout(() => {
-				if (run === this.rotation) this.runMarquee(marquee, loop, done);
+				if (run === this.rotation) this.runMarqueeJs(marquee, loop, done);
 			}, 1000);
 			return;
 		}
@@ -232,13 +328,15 @@ Module.register("MMM-NOAAAlerts", {
 			alerts: this.alertElements().length,
 			showing: active ? `${this.activeItem + 1}: ${(active.querySelector(".event") || active).textContent.trim()}` : "none",
 			alertDisplay: active ? getComputedStyle(active).display : null,
+			mode: this.$marquee ? "jquery" : (this.marqueeFrame ? "js" : "idle"),
+			jquery: Boolean(window.NOAAjQuery),
 			marquee: mq ? {
-				transform: mq.style.transform,
+				transform: (root.querySelector(".js-marquee-wrapper") && getComputedStyle(root.querySelector(".js-marquee-wrapper")).transform) || mq.style.transform,
 				text: mq.scrollWidth,
 				box: mq.parentElement.clientWidth
 			} : null,
 			framesPerSecond: Math.round(frames / 30),
-			codeVersion: "raf-1"
+			codeVersion: "jquery-1"
 		});
 	},
 

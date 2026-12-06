@@ -66,9 +66,9 @@
   text-align: center;
 }
 
-/* Marquee: the module measures the text and scrolls all of it past at an
- * even speed (moved frame by frame from JavaScript), and the next alert waits until it has gone
- * off the left edge. Until then the text waits just off the right edge. */
+/* Marquee: jQuery.Marquee scrolls the whole text past at marqueeSpeed with a
+ * CSS animation, and the next alert waits until it has gone off the left edge.
+ * (marqueeMode "js" moves .marquee itself instead.) */
 .MMM-NOAAAlerts .marqueeBox {
   width: 100%;
   overflow: hidden;
@@ -80,7 +80,15 @@
   color: #999;
   display: inline-block;
   white-space: nowrap;
+}
+
+/* Before the scroll starts, keep the text just off the right edge. */
+.MMM-NOAAAlerts .marqueeBox > .marquee {
   transform: translateX(100vw);
+}
+
+.MMM-NOAAAlerts .js-marquee-wrapper {
+  will-change: transform;
 }
 
 @keyframes noaa-fade-in {

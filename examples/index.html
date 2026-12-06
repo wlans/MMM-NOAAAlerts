@@ -6,6 +6,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;700&display=swap">
 <link rel="stylesheet" href="../MMM-NOAAAlerts.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/nunjucks/3.2.4/nunjucks.min.js"></script>
+<script src="../node_modules/jquery/dist/jquery.min.js"></script>
+<script src="../node_modules/jquery.marquee/jquery.marquee.min.js"></script>
+<script src="../noaa-jquery.js"></script>
 <script src="../noaa-colors.js"></script>
 <style>
   /* The parts of MagicMirror's main.css these modules rely on. */
@@ -44,6 +47,10 @@
     <label><input type="radio" name="speed" value="35" checked> 35 (default)</label>
     <label><input type="radio" name="speed" value="80"> 80</label>
     <label><input type="radio" name="speed" value="300"> 300 (fast check)</label>
+  </fieldset>
+  <fieldset><legend>marqueeMode</legend>
+    <label><input type="radio" name="mode" value="jquery" checked> jquery</label>
+    <label><input type="radio" name="mode" value="js"> js</label>
   </fieldset>
   <fieldset><legend>colorHeadline</legend>
     <label><input type="checkbox" id="colorHeadline"> on</label>
@@ -113,6 +120,7 @@ function globalConfig () {
     colorBy: document.querySelector("input[name=colorBy]:checked").value,
     marqueeSpeed: Number(document.querySelector("input[name=speed]:checked").value),
     colorHeadline: document.getElementById("colorHeadline").checked,
+    marqueeMode: document.querySelector("input[name=mode]:checked").value,
     debug: true
   };
 }
